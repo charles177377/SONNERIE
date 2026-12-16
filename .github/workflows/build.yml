@@ -23,7 +23,7 @@ jobs:
         run: npm install
 
       - name: Générer le .exe
-        run: npx electron-builder --win --config.publish=null
+        run: npx electron-builder --win --publish=never
 
       - name: Publier le .exe dans les Artifacts
         uses: actions/upload-artifact@v4
