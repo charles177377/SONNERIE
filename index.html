@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sonnerie Collège</title>
+    <!-- Chargement de Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Police Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e32',
+                            950: '#0a0f1d'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Styles personnalisés pour les contrôles tactiles et animations */
+        body {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        input[type="time"]::-webkit-calendar-picker-indicator {
+            filter: invert(1);
+            cursor: pointer;
+            padding: 4px;
+        }
+        /* Animation de pulsation quand la sonnerie retentit */
+        @keyframes ringPulse {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.7); }
+            50% { transform: scale(1.02); box-shadow: 0 0 0 14px rgba(59, 130, 246, 0); }
+        }
+        .ringing-active {
+            animation: ringPulse 1.2s infinite;
+            border-color: #3b82f6 !important;
+        }
+        /* Custom range slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 22px;
+            width: 22px;
+            border-radius: 50%;
+            background: #3b82f6;
+            cursor: pointer;
+            margin-top: -7px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 8px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans pb-16">
+
+    <!-- Conteneur principal mobile-first -->
+    <div class="max-w-lg mx-auto px-4 pt-5 space-y-5">
+
+        <!-- En-tête de l'application -->
+        <header class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/30">
+                    <!-- Icône Cloche SVG -->
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75v-.7V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white leading-tight">Sonnerie Collège</h1>
+                    <p class="text-xs text-slate-400">Sortie Bluetooth sans écho</p>
+                </div>
+            </div>
+            <!-- Badge d'état audio -->
+            <span id="audioStatusBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                Prêt
+            </span>
+        </header>
+
+        <!-- Bloc 1 : Horloge numérique & Prochaine sonnerie -->
+        <section id="clockCard" class="bg-slate-900 border border-slate-800 rounded-3xl p-5 text-center shadow-xl transition-all">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1" id="currentDateText">
+                Chargement de la date...
+            </div>
+            <div id="liveClock" class="font-mono text-5xl sm:text-6xl font-bold tracking-tight text-white my-1">
+                00:00:00
+            </div>
+            
+            <!-- Prochaine sonnerie & Compte à rebours -->
+            <div class="mt-4 pt-3.5 border-t border-slate-800/80 flex items-center justify-between text-sm">
+                <div class="text-left">
+                    <span class="text-slate-400 block text-xs">Prochaine sonnerie</span>
+                    <span id="nextBellInfo" class="font-semibold text-blue-400">Aucune active</span>
+                </div>
+                <div class="text-right">
+                    <span class="text-slate-400 block text-xs">Dans</span>
+                    <span id="countdownText" class="font-mono font-bold text-slate-200">--:--:--</span>
+                </div>
+            </div>
+
+            <!-- Bannière d'alerte quand la sonnerie joue -->
+            <div id="ringingBanner" class="hidden mt-4 bg-blue-600/20 border border-blue-500/40 rounded-2xl p-3 flex items-center justify-between">
+                <div class="flex items-center gap-2 text-left">
+                    <span class="w-2.5 h-2.5 rounded-full bg-blue-400 animate-ping"></span>
+                    <span id="ringingLabel" class="text-sm font-semibold text-blue-200">Sonnerie en cours...</span>
+                </div>
+                <button onclick="stopBell()" class="px-4 py-2 bg-rose-600 hover:bg-rose-500 active:scale-95 text-white text-xs font-bold rounded-xl shadow transition">
+                    Arrêter
+                </button>
+            </div>
+        </section>
+
+        <!-- Bloc 2 : Choix du son & Contrôles rapides -->
+        <section class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-lg">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                    <span>🎵 Son de la sonnerie</span>
+                </h2>
+                <span id="soundSourceTag" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300">
+                    Sonnerie intégrée
+                </span>
+            </div>
+
+            <!-- Sélecteur de mode audio (Fichier perso vs Intégré) -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <label for="audioFileInput" class="cursor-pointer flex flex-col items-center justify-center p-3 rounded-2xl bg-slate-850 hover:bg-slate-800 border border-slate-700/80 active:scale-[0.98] transition text-center">
+                    <span class="text-sm font-semibold text-blue-400">📂 Importer MP3</span>
+                    <span class="text-[11px] text-slate-400 mt-0.5 truncate max-w-full px-1" id="importedFileName">Aucun fichier</span>
+                    <input type="file" id="audioFileInput" accept="audio/*" class="hidden" onchange="handleFileUpload(event)">
+                </label>
+
+                <button type="button" onclick="useBuiltInSound()" id="btnBuiltIn" class="flex flex-col items-center justify-center p-3 rounded-2xl bg-blue-600/15 border border-blue-500/50 active:scale-[0.98] transition text-center">
+                    <span class="text-sm font-semibold text-white">🔔 Son Collège</span>
+                    <span class="text-[11px] text-blue-300 mt-0.5">Réaliste intégré</span>
+                </button>
+            </div>
+
+            <!-- Réglage durée (uniquement si son intégré utilisé) -->
+            <div id="builtInDurationBox" class="bg-slate-850 rounded-2xl p-3 border border-slate-800 flex items-center justify-between">
+                <span class="text-xs font-medium text-slate-300">Durée de la sonnerie intégrée :</span>
+                <div class="flex items-center gap-2">
+                    <button onclick="changeBuiltInDuration(-1)" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-white active:scale-95">-</button>
+                    <span id="builtInDurationVal" class="font-mono text-sm font-bold w-10 text-center text-blue-400">10s</span>
+                    <button onclick="changeBuiltInDuration(1)" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-white active:scale-95">+</button>
+                </div>
+            </div>
+
+            <!-- Contrôle du volume -->
+            <div class="space-y-1.5">
+                <div class="flex justify-between text-xs font-medium text-slate-400">
+                    <span>Volume de sortie</span>
+                    <span id="volumePercent" class="text-slate-200 font-mono">100%</span>
+                </div>
+                <input type="range" id="volumeSlider" min="0" max="1" step="0.05" value="1" oninput="updateVolume(this.value)" class="w-full">
+            </div>
+
+            <!-- Boutons Tester & Arrêter -->
+            <div class="grid grid-cols-2 gap-3 pt-1">
+                <button onclick="testBell()" class="py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold text-sm shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition">
+                    <span>▶ Tester la sonnerie</span>
+                </button>
+                <button onclick="stopBell()" class="py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-bold text-sm border border-slate-700 flex items-center justify-center gap-2 transition">
+                    <span>⏹ Arrêter</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Bloc 3 : Option Anti-veille Enceinte Bluetooth -->
+        <section class="bg-slate-900 border border-slate-800 rounded-3xl p-4 shadow-lg">
+            <div class="flex items-center justify-between gap-3">
+                <div class="space-y-0.5">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-bold text-white">Maintenir l'enceinte éveillée</span>
+                        <span id="keepAliveBadge" class="hidden text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">Actif</span>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        Empêche l'enceinte Bluetooth et l'écran de se mettre en veille entre deux cours.
+                    </p>
+                </div>
+                <!-- Interrupteur Toggle -->
+                <button id="keepAliveToggle" type="button" role="switch" aria-checked="false" onclick="toggleKeepAlive()" class="relative inline-flex h-8 w-14 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-slate-700 transition-colors duration-200 ease-in-out focus:outline-none">
+                    <span id="keepAliveKnob" class="pointer-events-none inline-block h-7 w-7 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out translate-x-0"></span>
+                </button>
+            </div>
+        </section>
+
+        <!-- Bloc 4 : Gestion ultra-rapide des horaires -->
+        <section class="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-4 shadow-lg">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-white">⏰ Horaires des sonneries</h2>
+                <span id="activeCountText" class="text-xs font-semibold text-slate-400">0 active</span>
+            </div>
+
+            <!-- Formulaire d'ajout en un clic -->
+            <form onsubmit="addSchedule(event)" class="flex flex-col sm:flex-row gap-2">
+                <div class="flex gap-2 flex-1">
+                    <input type="time" id="newTimeInput" required class="bg-slate-850 border border-slate-700 text-white font-mono text-lg font-bold rounded-2xl px-3.5 py-3 focus:outline-none focus:border-blue-500 w-36 flex-shrink-0">
+                    <input type="text" id="newLabelInput" placeholder="Libellé (ex: Cours, Récré)" maxlength="24" class="bg-slate-850 border border-slate-700 text-white text-sm rounded-2xl px-3.5 py-3 focus:outline-none focus:border-blue-500 w-full">
+                </div>
+                <button type="submit" class="py-3 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-sm shadow-lg shadow-emerald-600/20 transition flex-shrink-0">
+                    + Ajouter
+                </button>
+            </form>
+
+            <!-- Boutons d'actions rapides -->
+            <div class="flex flex-wrap gap-2 pt-1">
+                <button type="button" onclick="toggleAllSchedules(true)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 active:scale-95 transition">
+                    Tout activer
+                </button>
+                <button type="button" onclick="toggleAllSchedules(false)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 active:scale-95 transition">
+                    Tout désactiver
+                </button>
+                <button type="button" onclick="loadCollegePresets()" class="px-3 py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/30 text-xs font-semibold text-blue-300 active:scale-95 transition ml-auto">
+                    Presets collège
+                </button>
+            </div>
+
+            <!-- Liste des horaires -->
+            <div id="scheduleList" class="space-y-2.5 pt-1">
+                <!-- Généré dynamiquement en JS -->
+            </div>
+        </section>
+
+        <!-- Toast de notification discret (remplace alert()) -->
+        <div id="toastMessage" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-800 text-white text-xs font-semibold px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-center max-w-[90vw]">
+            Message
+        </div>
+
+    </div>
+
+    <!-- Élément Audio HTML5 standard (flux multimédia pur, sans boucle ni écho) -->
+    <audio id="customAudioPlayer" preload="auto"></audio>
+
+    <script>
+        /**
+         * ============================================================================
+         * APPLICATION SONNERIE COLLÈGE
+         * Gestion horaire précise, lecture unique sans répétition, anti-veille Bluetooth
+         * ============================================================================
+         */
+
+        // --- ÉTAT GLOBAL DE L'APPLICATION ---
+        let schedules = [];
+        let useCustomFile = false;
+        let customFileName = '';
+        let customAudioUrl = null;
+        let builtInDuration = 10; // Durée par défaut en secondes (10s)
+        let masterVolume = 1.0;
+        let isRinging = false;
+        let lastTriggeredMinuteKey = ''; // Empêche tout double déclenchement dans la même minute
+
+        // Web Audio API pour le son intégré réaliste et le signal anti-veille
+        let audioCtx = null;
+        let activeBuiltInNodes = [];
+        let builtInStopTimeout = null;
+
+        // Anti-veille Bluetooth & Écran
+        let keepAliveEnabled = false;
+        let keepAliveInterval = null;
+        let wakeLock = null;
+
+        // --- INITIALISATION AU CHARGEMENT ---
+        window.addEventListener('DOMContentLoaded', async () => {
+            loadSettings();
+            await loadAudioFromIndexedDB();
+            renderSchedules();
+            updateClockAndCountdown();
+            
+            // Boucle principale haute précision (toutes les 250ms pour ne jamais rater une seconde)
+            setInterval(updateClockAndCountdown, 250);
+
+            // Débloquer l'AudioContext dès la première interaction tactile sur mobile
+            document.body.addEventListener('touchstart', unlockAudioContext, { once: true });
+            document.body.addEventListener('click', unlockAudioContext, { once: true });
+        });
+
+        /**
+         * Déverrouille le moteur audio sur navigateurs mobiles (Chrome/Safari)
+         */
+        function unlockAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // --- GESTION DU STOCKAGE LOCAL (localStorage & IndexedDB) ---
+        function loadSettings() {
+            try {
+                const savedSchedules = localStorage.getItem('sc_schedules');
+                if (savedSchedules) {
+                    schedules = JSON.parse(savedSchedules);
+                } else {
+                    // Quelques horaires par défaut pour démarrer immédiatement
+                    schedules = [
+                        { id: generateId(), time: '08:00', label: 'Début des cours', enabled: true },
+                        { id: generateId(), time: '09:55', label: 'Récréation', enabled: true },
+                        { id: generateId(), time: '10:10', label: 'Reprise cours', enabled: true },
+                        { id: generateId(), time: '12:00', label: 'Pause midi', enabled: true }
+                    ];
+                    saveSchedules();
+                }
+
+                const savedDuration = localStorage.getItem('sc_builtin_duration');
+                if (savedDuration) builtInDuration = parseInt(savedDuration, 10) || 10;
+                document.getElementById('builtInDurationVal').textContent = `${builtInDuration}s`;
+
+                const savedVol = localStorage.getItem('sc_volume');
+                if (savedVol !== null) {
+                    masterVolume = parseFloat(savedVol);
+                    document.getElementById('volumeSlider').value = masterVolume;
+                    document.getElementById('volumePercent').textContent = `${Math.round(masterVolume * 100)}%`;
+                }
+
+                const savedMode = localStorage.getItem('sc_use_custom');
+                if (savedMode === 'true') {
+                    useCustomFile = true;
+                }
+            } catch (e) {
+                console.error('Erreur chargement paramètres:', e);
+            }
+        }
+
+        function saveSchedules() {
+            // Trier les horaires par ordre chronologique
+            schedules.sort((a, b) => a.time.localeCompare(b.time));
+            localStorage.setItem('sc_schedules', JSON.stringify(schedules));
+        }
+
+        /**
+         * Stockage persistant du fichier MP3 dans IndexedDB
+         */
+        function openAudioDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open('SonnerieCollegeDB', 1);
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    if (!db.objectStoreNames.contains('audioFiles')) {
+                        db.createObjectStore('audioFiles');
+                    }
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function saveAudioToIndexedDB(file) {
+            try {
+                const db = await openAudioDB();
+                const tx = db.transaction('audioFiles', 'readwrite');
+                const store = tx.objectStore('audioFiles');
+                store.put({ blob: file, name: file.name }, 'customBell');
+                return new Promise((resolve) => {
+                    tx.oncomplete = () => resolve(true);
+                });
+            } catch (e) {
+                console.error('Erreur sauvegarde IndexedDB:', e);
+            }
+        }
+
+        async function loadAudioFromIndexedDB() {
+            try {
+                const db = await openAudioDB();
+                const tx = db.transaction('audioFiles', 'readonly');
+                const store = tx.objectStore('audioFiles');
+                const req = store.get('customBell');
+                req.onsuccess = () => {
+                    if (req.result && req.result.blob) {
+                        customFileName = req.result.name;
+                        if (customAudioUrl) URL.revokeObjectURL(customAudioUrl);
+                        customAudioUrl = URL.createObjectURL(req.result.blob);
+                        
+                        const player = document.getElementById('customAudioPlayer');
+                        player.src = customAudioUrl;
+                        player.loop = false; // Garantie stricte : jamais de répétition
+                        
+                        document.getElementById('importedFileName').textContent = customFileName;
+                        if (useCustomFile) {
+                            updateSoundModeUI(true);
+                        }
+                    } else {
+                        // Si aucun fichier trouvé, basculer sur le son intégré
+                        updateSoundModeUI(false);
+                    }
+                };
+            } catch (e) {
+                console.error('Erreur lecture IndexedDB:', e);
+                updateSoundModeUI(false);
+            }
+        }
+
+        // --- GESTION DU SON & LECTURE UNIQUE ---
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            customFileName = file.name;
+            if (customAudioUrl) URL.revokeObjectURL(customAudioUrl);
+            customAudioUrl = URL.createObjectURL(file);
+
+            const player = document.getElementById('customAudioPlayer');
+            player.src = customAudioUrl;
+            player.loop = false;
+
+            await saveAudioToIndexedDB(file);
+            updateSoundModeUI(true);
+            showToast(`Fichier chargé : ${customFileName}`);
+        }
+
+        function useBuiltInSound() {
+            updateSoundModeUI(false);
+            showToast('Sonnerie de collège intégrée sélectionnée');
+        }
+
+        function updateSoundModeUI(isCustom) {
+            useCustomFile = isCustom && !!customAudioUrl;
+            localStorage.setItem('sc_use_custom', useCustomFile ? 'true' : 'false');
+
+            const sourceTag = document.getElementById('soundSourceTag');
+            const btnBuiltIn = document.getElementById('btnBuiltIn');
+            const durationBox = document.getElementById('builtInDurationBox');
+
+            if (useCustomFile) {
+                sourceTag.textContent = 'Fichier MP3 perso';
+                sourceTag.className = 'text-xs font-medium px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-300';
+                btnBuiltIn.className = 'flex flex-col items-center justify-center p-3 rounded-2xl bg-slate-850 hover:bg-slate-800 border border-slate-700/80 active:scale-[0.98] transition text-center';
+                durationBox.classList.add('hidden');
+            } else {
+                sourceTag.textContent = 'Sonnerie intégrée';
+                sourceTag.className = 'text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300';
+                btnBuiltIn.className = 'flex flex-col items-center justify-center p-3 rounded-2xl bg-blue-600/15 border border-blue-500/50 active:scale-[0.98] transition text-center';
+                durationBox.classList.remove('hidden');
+            }
+        }
+
+        function changeBuiltInDuration(delta) {
+            builtInDuration = Math.min(30, Math.max(3, builtInDuration + delta));
+            document.getElementById('builtInDurationVal').textContent = `${builtInDuration}s`;
+            localStorage.setItem('sc_builtin_duration', builtInDuration);
+        }
+
+        function updateVolume(val) {
+            masterVolume = parseFloat(val);
+            document.getElementById('volumePercent').textContent = `${Math.round(masterVolume * 100)}%`;
+            localStorage.setItem('sc_volume', masterVolume);
+
+            const player = document.getElementById('customAudioPlayer');
+            player.volume = masterVolume;
+        }
+
+        /**
+         * Déclenche la sonnerie UNE SEULE FOIS (sans boucle ni écho)
+         */
+        function playBell(label = 'Sonnerie') {
+            // Arrêter proprement toute sonnerie déjà en cours avant de lancer la nouvelle
+            stopBell(true);
+
+            isRinging = true;
+            document.getElementById('clockCard').classList.add('ringing-active');
+            document.getElementById('ringingBanner').classList.remove('hidden');
+            document.getElementById('ringingLabel').textContent = label ? `Sonnerie : ${label}` : 'Sonnerie en cours...';
+            
+            const badge = document.getElementById('audioStatusBadge');
+            badge.textContent = 'Sonnerie active';
+            badge.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/40';
+
+            if (useCustomFile && customAudioUrl) {
+                const player = document.getElementById('customAudioPlayer');
+                player.pause();
+                player.currentTime = 0;
+                player.loop = false; // Garantie absolue : une seule lecture
+                player.volume = masterVolume;
+
+                player.onended = () => {
+                    stopBell(true);
+                };
+
+                player.play().catch(err => {
+                    console.warn('Lecture audio bloquée par le navigateur, repli sur son intégré:', err);
+                    playRealisticSchoolBell(builtInDuration);
+                });
+            } else {
+                playRealisticSchoolBell(builtInDuration);
+            }
+        }
+
+        /**
+         * Génère une sonnerie de collège réaliste (timbre électromécanique / carillon continu)
+         * via Web Audio API, s'arrêtant net après `durationSec` secondes.
+         */
+        function playRealisticSchoolBell(durationSec) {
+            unlockAudioContext();
+            const now = audioCtx.currentTime;
+
+            // Création d'un gain principal avec enveloppe douce pour éviter les clics
+            const masterGain = audioCtx.createGain();
+            masterGain.gain.setValueAtTime(0.001, now);
+            masterGain.gain.exponentialRampToValueAtTime(Math.max(0.01, masterVolume * 0.7), now + 0.08);
+            masterGain.gain.setValueAtTime(Math.max(0.01, masterVolume * 0.7), now + durationSec - 0.15);
+            masterGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+            masterGain.connect(audioCtx.destination);
+
+            // Harmoniques métalliques d'une cloche de collège (fréquences fondamentales + partiels)
+            const frequencies = [587.33, 880, 1174.66, 1760]; // Ré5, La5, Ré6, La6
+            const gains = [0.45, 0.35, 0.25, 0.15];
+
+            // Modulation rapide (battement du marteau de cloche à ~22 Hz)
+            const lfo = audioCtx.createOscillator();
+            lfo.type = 'sine';
+            lfo.frequency.setValueAtTime(22, now);
+            const lfoGain = audioCtx.createGain();
+            lfoGain.gain.setValueAtTime(0.35, now);
+            lfo.connect(lfoGain);
+
+            const modulationNode = audioCtx.createGain();
+            modulationNode.gain.setValueAtTime(0.75, now);
+            lfoGain.connect(modulationNode.gain);
+            modulationNode.connect(masterGain);
+
+            lfo.start(now);
+            lfo.stop(now + durationSec);
+            activeBuiltInNodes.push(lfo);
+
+            frequencies.forEach((freq, idx) => {
+                const osc = audioCtx.createOscillator();
+                const oscGain = audioCtx.createGain();
+                osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+                oscGain.gain.setValueAtTime(gains[idx], now);
+
+                osc.connect(oscGain);
+                oscGain.connect(modulationNode);
+
+                osc.start(now);
+                osc.stop(now + durationSec);
+                activeBuiltInNodes.push(osc);
+            });
+
+            builtInStopTimeout = setTimeout(() => {
+                stopBell(true);
+            }, durationSec * 1000 + 50);
+        }
+
+        function testBell() {
+            playBell('Test manuel');
+        }
+
+        /**
+         * Arrête immédiatement la sonnerie et remet l'interface au repos
+         */
+        function stopBell(silent = false) {
+            isRinging = false;
+
+            // Arrêt du lecteur HTML5 Audio
+            const player = document.getElementById('customAudioPlayer');
+            player.pause();
+            player.currentTime = 0;
+
+            // Arrêt des oscillateurs Web Audio
+            if (builtInStopTimeout) {
+                clearTimeout(builtInStopTimeout);
+                builtInStopTimeout = null;
+            }
+            activeBuiltInNodes.forEach(node => {
+                try { node.stop(); node.disconnect(); } catch (e) {}
+            });
+            activeBuiltInNodes = [];
+
+            // Mise à jour visuelle
+            document.getElementById('clockCard').classList.remove('ringing-active');
+            document.getElementById('ringingBanner').classList.add('hidden');
+            
+            const badge = document.getElementById('audioStatusBadge');
+            badge.textContent = keepAliveEnabled ? 'Enceinte maintenue' : 'Prêt';
+            badge.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+
+            if (!silent) {
+                showToast('Sonnerie arrêtée');
+            }
+        }
+
+        // --- ANTI-VEILLE ENCEINTE BLUETOOTH & ÉCRAN ---
+        async function toggleKeepAlive() {
+            keepAliveEnabled = !keepAliveEnabled;
+            const toggleBtn = document.getElementById('keepAliveToggle');
+            const knob = document.getElementById('keepAliveKnob');
+            const badge = document.getElementById('keepAliveBadge');
+            const statusBadge = document.getElementById('audioStatusBadge');
+
+            toggleBtn.setAttribute('aria-checked', keepAliveEnabled);
+
+            if (keepAliveEnabled) {
+                toggleBtn.classList.replace('bg-slate-700', 'bg-emerald-600');
+                knob.classList.replace('translate-x-0', 'translate-x-6');
+                badge.classList.remove('hidden');
+                if (!isRinging) statusBadge.textContent = 'Enceinte maintenue';
+
+                unlockAudioContext();
+                startBluetoothKeepAlivePing();
+                await requestScreenWakeLock();
+                showToast('Anti-veille Bluetooth et écran activé');
+            } else {
+                toggleBtn.classList.replace('bg-emerald-600', 'bg-slate-700');
+                knob.classList.replace('translate-x-6', 'translate-x-0');
+                badge.classList.add('hidden');
+                if (!isRinging) statusBadge.textContent = 'Prêt';
+
+                stopBluetoothKeepAlivePing();
+                releaseScreenWakeLock();
+                showToast('Anti-veille désactivé');
+            }
+        }
+
+        /**
+         * Envoie un micro-signal quasi inaudible toutes les 25 secondes pour garder
+         * le canal A2DP de l'enceinte Bluetooth actif sans aucun bruit audible.
+         */
+        function startBluetoothKeepAlivePing() {
+            stopBluetoothKeepAlivePing();
+            const sendPing = () => {
+                if (!keepAliveEnabled || isRinging) return;
+                try {
+                    unlockAudioContext();
+                    const now = audioCtx.currentTime;
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.frequency.setValueAtTime(30, now); // Basse fréquence inaudible
+                    gain.gain.setValueAtTime(0.0005, now); // Volume quasi nul
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                } catch (e) {}
+            };
+            sendPing();
+            keepAliveInterval = setInterval(sendPing, 25000);
+        }
+
+        function stopBluetoothKeepAlivePing() {
+            if (keepAliveInterval) {
+                clearInterval(keepAliveInterval);
+                keepAliveInterval = null;
+            }
+        }
+
+        async function requestScreenWakeLock() {
+            if ('wakeLock' in navigator) {
+                try {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                } catch (e) {
+                    console.warn('WakeLock non disponible:', e);
+                }
+            }
+        }
+
+        function releaseScreenWakeLock() {
+            if (wakeLock) {
+                wakeLock.release().catch(() => {});
+                wakeLock = null;
+            }
+        }
+
+        // Réactiver le WakeLock si l'utilisateur revient sur l'onglet
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && keepAliveEnabled) {
+                requestScreenWakeLock();
+            }
+        });
+
+        // --- GESTION DES HORAIRES ---
+        function generateId() {
+            return Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+        }
+
+        function addSchedule(event) {
+            event.preventDefault();
+            const timeInput = document.getElementById('newTimeInput');
+            const labelInput = document.getElementById('newLabelInput');
+
+            const timeVal = timeInput.value;
+            if (!timeVal) return;
+
+            const labelVal = labelInput.value.trim() || 'Sonnerie';
+            schedules.push({
+                id: generateId(),
+                time: timeVal,
+                label: labelVal,
+                enabled: true
+            });
+
+            saveSchedules();
+            renderSchedules();
+            labelInput.value = '';
+            showToast(`Horaire ${timeVal} ajouté`);
+        }
+
+        function toggleSchedule(id) {
+            const item = schedules.find(s => s.id === id);
+            if (item) {
+                item.enabled = !item.enabled;
+                saveSchedules();
+                renderSchedules();
+            }
+        }
+
+        function updateScheduleTime(id, newTime) {
+            if (!newTime) return;
+            const item = schedules.find(s => s.id === id);
+            if (item) {
+                item.time = newTime;
+                saveSchedules();
+                renderSchedules();
+                showToast(`Horaire modifié : ${newTime}`);
+            }
+        }
+
+        function deleteSchedule(id) {
+            schedules = schedules.filter(s => s.id !== id);
+            saveSchedules();
+            renderSchedules();
+            showToast('Horaire supprimé');
+        }
+
+        function toggleAllSchedules(state) {
+            schedules.forEach(s => s.enabled = state);
+            saveSchedules();
+            renderSchedules();
+            showToast(state ? 'Toutes les sonneries activées' : 'Toutes les sonneries désactivées');
+        }
+
+        function loadCollegePresets() {
+            const presets = [
+                { time: '08:00', label: 'Début cours (M1)' },
+                { time: '08:55', label: 'Intercours (M2)' },
+                { time: '09:50', label: 'Récréation matin' },
+                { time: '10:05', label: 'Reprise (M3)' },
+                { time: '11:00', label: 'Intercours (M4)' },
+                { time: '11:55', label: 'Pause déjeuner' },
+                { time: '13:30', label: 'Début après-midi (S1)' },
+                { time: '14:25', label: 'Intercours (S2)' },
+                { time: '15:20', label: 'Récréation après-midi' },
+                { time: '15:35', label: 'Reprise (S3)' },
+                { time: '16:30', label: 'Fin des cours' }
+            ];
+
+            schedules = presets.map(p => ({
+                id: generateId(),
+                time: p.time,
+                label: p.label,
+                enabled: true
+            }));
+
+            saveSchedules();
+            renderSchedules();
+            showToast('Presets collège chargés (11 horaires)');
+        }
+
+        function renderSchedules() {
+            const listEl = document.getElementById('scheduleList');
+            const activeCount = schedules.filter(s => s.enabled).length;
+            document.getElementById('activeCountText').textContent = `${activeCount} active${activeCount > 1 ? 's' : ''}`;
+
+            if (schedules.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 px-4 rounded-2xl bg-slate-850/60 border border-dashed border-slate-800 text-slate-400 text-sm">
+                        Aucun horaire enregistré.<br>Ajoute une heure ci-dessus ou clique sur <span class="text-blue-400 font-semibold">Presets collège</span>.
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = schedules.map(item => `
+                <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border transition-all ${item.enabled ? 'bg-slate-850 border-slate-700/80' : 'bg-slate-900/50 border-slate-800/60 opacity-60'}">
+                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                        <!-- Modification directe de l'heure en un clic -->
+                        <input type="time" value="${item.time}" onchange="updateScheduleTime('${item.id}', this.value)" class="bg-slate-900 border border-slate-700/80 text-white font-mono text-lg font-bold rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-blue-500 w-[112px] flex-shrink-0">
+                        
+                        <div class="truncate">
+                            <div class="text-sm font-semibold text-slate-100 truncate">${escapeHtml(item.label)}</div>
+                            <div class="text-[11px] ${item.enabled ? 'text-emerald-400' : 'text-slate-500'}">
+                                ${item.enabled ? 'Activée' : 'Désactivée'}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                        <!-- Interrupteur ON/OFF -->
+                        <button type="button" onclick="toggleSchedule('${item.id}')" aria-label="Activer ou désactiver" class="relative inline-flex h-7 w-12 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${item.enabled ? 'bg-blue-600' : 'bg-slate-700'}">
+                            <span class="pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition duration-200 ${item.enabled ? 'translate-x-5' : 'translate-x-0'}"></span>
+                        </button>
+
+                        <!-- Bouton Supprimer -->
+                        <button type="button" onclick="deleteSchedule('${item.id}')" aria-label="Supprimer" class="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 active:scale-90 transition">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // --- HORLOGE TEMPS RÉEL, DÉCLENCHEMENT & COMPTE À REBOURS ---
+        function updateClockAndCountdown() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const ss = String(now.getSeconds()).padStart(2, '0');
+
+            // Affichage horloge HH:MM:SS
+            document.getElementById('liveClock').textContent = `${hh}:${mm}:${ss}`;
+
+            // Date en français
+            const optionsDate = { weekday: 'long', day: 'numeric', month: 'long' };
+            const dateStr = now.toLocaleDateString('fr-FR', optionsDate);
+            document.getElementById('currentDateText').textContent = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
+
+            const currentHHMM = `${hh}:${mm}`;
+            const currentMinuteKey = `${now.toDateString()}_${currentHHMM}`;
+
+            // Vérifier si une sonnerie doit se déclencher à la seconde 00
+            if (ss === '00' && lastTriggeredMinuteKey !== currentMinuteKey) {
+                const matchingSchedule = schedules.find(s => s.enabled && s.time === currentHHMM);
+                if (matchingSchedule) {
+                    lastTriggeredMinuteKey = currentMinuteKey;
+                    playBell(matchingSchedule.label);
+                }
+            }
+
+            // Calculer la prochaine sonnerie active et son compte à rebours
+            updateNextBellCountdown(now);
+        }
+
+        function updateNextBellCountdown(now) {
+            const activeSchedules = schedules.filter(s => s.enabled);
+            const nextInfoEl = document.getElementById('nextBellInfo');
+            const countdownEl = document.getElementById('countdownText');
+
+            if (activeSchedules.length === 0) {
+                nextInfoEl.textContent = 'Aucune active';
+                countdownEl.textContent = '--:--:--';
+                return;
+            }
+
+            let nearestTarget = null;
+            let nearestSchedule = null;
+
+            for (const s of activeSchedules) {
+                const [h, m] = s.time.split(':').map(Number);
+                const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
+                // Si l'heure est déjà passée aujourd'hui, viser demain
+                if (candidate <= now) {
+                    candidate.setDate(candidate.getDate() + 1);
+                }
+                if (!nearestTarget || candidate < nearestTarget) {
+                    nearestTarget = candidate;
+                    nearestSchedule = s;
+                }
+            }
+
+            if (nearestTarget && nearestSchedule) {
+                nextInfoEl.textContent = `${nearestSchedule.time} • ${nearestSchedule.label}`;
+                const diffMs = nearestTarget - now;
+                const totalSec = Math.max(0, Math.ceil(diffMs / 1000));
+                const remH = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+                const remM = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+                const remS = String(totalSec % 60).padStart(2, '0');
+                countdownEl.textContent = `${remH}:${remM}:${remS}`;
+            }
+        }
+
+        // --- UTILITAIRES ---
+        let toastTimeout = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toastMessage');
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2600);
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>
