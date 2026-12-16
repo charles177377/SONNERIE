@@ -10,6 +10,7 @@ jobs:
     runs-on: windows-latest
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      GH_TOKEN: ""
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
@@ -30,3 +31,4 @@ jobs:
         with:
           name: Sonnerie-College-Windows
           path: dist/*.exe
+
