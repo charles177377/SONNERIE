@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
@@ -21,7 +23,7 @@ jobs:
         run: npm install
 
       - name: Générer le .exe
-        run: npm run dist
+        run: npx electron-builder --win --config.publish=null
 
       - name: Publier le .exe dans les Artifacts
         uses: actions/upload-artifact@v4
