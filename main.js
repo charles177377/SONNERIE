@@ -5,6 +5,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 460,
     height: 820,
+    icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,
