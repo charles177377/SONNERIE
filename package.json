@@ -12,7 +12,8 @@
     "productName": "Sonnerie College",
     "win": {
       "target": "nsis",
-      "icon": "icon.png"
+      "icon": "icon.png",
+      "signAndEditExecutable": false
     }
   },
   "devDependencies": {
