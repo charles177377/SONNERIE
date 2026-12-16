@@ -11,7 +11,7 @@
   "build": {
     "appId": "com.college.sonnerie",
     "productName": "Sonnerie College",
-    "publish": "never",
+    "publish": [],
     "win": {
       "target": "nsis",
       "icon": "icon.png",
