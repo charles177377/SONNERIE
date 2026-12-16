@@ -35,7 +35,7 @@ jobs:
           $files = @(
             "package.json",
             "Sonnerie College.html",
-            "icon.webp"
+            "icon.png"
           )
 
           foreach ($file in $files) {
