@@ -1,3 +1,4 @@
+
 name: Build Windows EXE
 
 on:
@@ -5,30 +6,74 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Compiler Sonnerie College
     runs-on: windows-latest
+
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      GH_TOKEN: ""
+
     steps:
-      - name: Récupérer le code
+      # 1. Recuperer le code
+      - name: Recuperer le code
         uses: actions/checkout@v4
 
+      # 2. Installer Node.js
       - name: Installer Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Installer les dépendances
+      # 3. Verifier les fichiers
+      - name: Verifier les fichiers
+        shell: pwsh
+        run: |
+          $files = @(
+            "package.json",
+            "Sonnerie College.html",
+            "icon.webp"
+          )
+
+          foreach ($file in $files) {
+            if (!(Test-Path $file)) {
+              Write-Error "Fichier manquant : $file"
+              exit 1
+            }
+            Write-Host "OK : $file"
+          }
+
+      # 4. Installer les dependances
+      - name: Installer les dependances
         run: npm install
 
-      - name: Générer le .exe
-        run: npx electron-builder --win
+      # 5. Compiler sans publication GitHub automatique
+      - name: Generer le logiciel Windows
+        run: npx electron-builder --win --publish never
 
-      - name: Publier le .exe dans les Artifacts
+      # 6. Verifier le resultat
+      - name: Verifier le fichier EXE
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "dist" -Filter "*.exe" -Recurse
+
+          if (!$exe) {
+            Write-Error "Aucun fichier EXE genere."
+            exit 1
+          }
+
+          $exe | ForEach-Object {
+            Write-Host "EXE genere : $($_.FullName)"
+          }
+
+      # 7. Publier dans les Artifacts
+      - name: Publier le logiciel
         uses: actions/upload-artifact@v4
         with:
           name: Sonnerie-College-Windows
           path: dist/*.exe
-
+          if-no-files-found: error
+          retention-days: 30
